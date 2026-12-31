@@ -222,15 +222,7 @@ private struct InterfaceSettings:View {
             }.padding(.vertical,6)
             VStack(alignment:.leading,spacing:10) {
                 AccentRow("Акцентный цвет",systemImage:"paintpalette")
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:34))],spacing:10) {
-                    ForEach(Accent.colors.indices,id:\.self) { i in
-                        Button { accent = i } label: {
-                            Circle().fill(Accent.colors[i]).frame(width:31,height:31)
-                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.17),lineWidth:1))
-                                .overlay { if i == accent { Image(systemName:"checkmark").bold().foregroundStyle(Accent.ink(i)) } }
-                        }.buttonStyle(.plain).frame(minHeight:40).accessibilityLabel(Accent.names[i]).accessibilityAddTraits(i == accent ? .isSelected : [])
-                    }
-                }
+                AccentPickerRow(selection:$accent)
             }
             Toggle("Стрелки смены глав в читалке",isOn:$arrows)
             NavigationLink { IconPicker() } label: { AccentRow("Иконка приложения",systemImage:"app.dashed") }

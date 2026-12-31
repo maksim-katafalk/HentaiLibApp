@@ -45,16 +45,43 @@ import UIKit
 
 enum LivePalette {
     // Stable positions are also persisted in local and Drive settings.
-    static let standard = 8
+    static let standard = 3
     static let entries:[(name:String,fill:Color,lightLimit:CGFloat)] = [
         ("Белый",.white,1), ("Мятный",.mint,0.46), ("Голубой",.cyan,0.58),
-        ("Оранжевый",.orange,0.71), ("Розовый",Color(red:0.98,green:0.28,blue:0.74),0.73),
-        ("Фиолетовый",.purple,0.72), ("Зелёный",.green,0.47), ("Жёлтый",.yellow,0.53),
-        ("Красный",.red,0.77)
+        ("Красный",.red,0.77), ("Розовый",Color(red:0.98,green:0.28,blue:0.74),0.73),
+        ("Фиолетовый",.purple,0.72), ("Зелёный",.green,0.47), ("Жёлтый",.yellow,0.53)
     ]
     static let colors = entries.map { $0.fill }
 }
 #if !WIDGET
+struct AccentPickerRow:View {
+    @Binding var selection:Int
+    var body:some View {
+        HStack(spacing:0) {
+            ForEach(Accent.colors.indices,id:\.self) { i in
+                Button { selection = i } label: {
+                    Circle().fill(Accent.colors[i])
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.17),lineWidth:1))
+                        .overlay {
+                            if selection == i {
+                                Image(systemName:"checkmark").bold().foregroundStyle(Accent.ink(i))
+                            }
+                        }
+                        .frame(maxWidth:31,maxHeight:31)
+                        .padding(.horizontal,2)
+                        .frame(maxWidth:.infinity,minHeight:44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Accent.names[i])
+                .accessibilityAddTraits(i == selection ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth:360,alignment:.leading)
+        .frame(height:44)
+    }
+}
+
 enum Accent {
     static let standard = LivePalette.standard
     static let colors = LivePalette.colors

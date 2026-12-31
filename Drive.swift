@@ -72,6 +72,7 @@ import Security
     }
     func connected(_ account:String) -> Bool { stored(account) != nil }
     func access(_ client:String,account:String) async throws -> String {
+        guard GoogleClient.validated(client) == client else { throw Problem("Войдите через Google для HentaiLib.") }
         if let cache,cache.account == account,cache.until > Date() { return cache.access }
         guard let refresh = stored(account) else { throw Problem("Войдите через Google.") }
         return try await token(["client_id":client,"grant_type":"refresh_token","refresh_token":refresh],account:account)

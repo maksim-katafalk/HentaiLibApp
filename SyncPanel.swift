@@ -26,7 +26,7 @@ struct SyncPanel:View {
     private var bundle:String { Bundle.main.bundleIdentifier ?? "" }
     private var currentClient:String? { GoogleClient.choose(linked:connected ? linked : "",custom:customClient) }
     private var connected:Bool {
-        folder ? !label.isEmpty : !linked.isEmpty && GoogleAccess.shared.connected(SyncStore.account(owner,linked))
+        folder ? !label.isEmpty : GoogleClient.validated(linked) != nil && GoogleAccess.shared.connected(SyncStore.account(owner,linked))
     }
     private var availableVersions:[String] {
         store.displayedOwner == owner ? store.versions : []
@@ -98,7 +98,7 @@ struct SyncPanel:View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled().font(.callout.monospaced())
                         .onChange(of:draft) { _,_ in setupError = false }
                     if setupError {
-                        Text("Введите полный Client ID для iOS.").font(.footnote).foregroundStyle(.red)
+                        Text(GoogleClient.isLegacy(draft) ? "Для HentaiLib нужен отдельный Client ID. Используйте кнопку «Войти через Google»." : "Введите полный Client ID для iOS.").font(.footnote).foregroundStyle(.red)
                     }
                     AccentButton("Сохранить и войти") {
                         guard let client = GoogleClient.validated(draft) else { setupError = true; return }
@@ -196,6 +196,8 @@ struct SyncPanel:View {
                     Text("Сохраняйте настройки, историю и статистику чтения между устройствами.")
                 } else if folder {
                     Text("Выберите одну личную папку, например в iCloud Drive, на всех устройствах. Копии содержат историю чтения.")
+                } else if GoogleClient.isLegacy(linked) {
+                    Text("Для синхронизации HentaiLib войдите в Google ещё раз. Можно использовать тот же аккаунт. Данные MangaLib останутся без изменений.")
                 } else {
                     Text("Войдите на всех устройствах в один аккаунт Google и используйте один профиль HentaiLib. История, статистика и настройки HentaiLib хранятся отдельно от MangaLib. Скачанные главы остаются на устройстве.")
                 }

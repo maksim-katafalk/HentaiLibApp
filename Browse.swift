@@ -7,6 +7,12 @@ import Network
     @AppStorage("accent") private var accent = Accent.standard
     @AppStorage("theme") private var theme = 0
     @AppStorage("debug.oled") private var oled = false
+    init() {
+        let defaults = UserDefaults.standard
+        if let stored = defaults.object(forKey:"accent") as? Int, !Accent.colors.indices.contains(stored) {
+            defaults.set(Accent.standard,forKey:"accent")
+        }
+    }
     private var scheme:ColorScheme? {
         if oled { return .dark }
         switch theme { case 1:return .light; case 2:return .dark; default:return nil }

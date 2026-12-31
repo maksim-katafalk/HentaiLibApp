@@ -31,7 +31,7 @@ struct CloudSnapshot:Codable,Equatable {
     var readerOptions:[String:Int]? = nil
     static let readerKeys:Set<String> = ["reader.background","reader.gap","reader.chapterArrows",
         "reader.noBackSwipe","reader.tapEdges","reader.counter","reader.awake","reader.startHidden"]
-    static let limits = ["accent":8,"theme":2,"searchColumns":3,"chapterStyle":2,"reader.mode":2,"reader.background":3,"reader.gap":16,"library.sort":3,"library.filter":4]
+    static let limits = ["accent":7,"theme":2,"searchColumns":3,"chapterStyle":2,"reader.mode":2,"reader.background":3,"reader.gap":16,"library.sort":3,"library.filter":4]
     static let switches = ["searchList","library.rows","noAdvance","hideCredits","reader.noPrefetch","reader.noBackSwipe","reader.chapterArrows","reader.tapEdges","reader.counter","reader.awake","reader.startHidden","manualOnly","hideIsland","downloads.wifi","downloads.serial","downloads.foreground","downloads.compress"]
     static func legal(_ key:String,_ value:Int) -> Bool {
         if key == "reader.gap" { return [0,4,8,16].contains(value) }
@@ -50,7 +50,9 @@ struct CloudSnapshot:Codable,Equatable {
     static func pinKey(_ uid:Int) -> String { "library.pins.\(uid)" }
     static func decode(_ data:Data,owner:Int,origin:String) throws -> Self {
         guard data.count <= 16*1024*1024 else { throw Problem("Размер копии превышает 16 МБ.") }
-        let v = try JSONDecoder().decode(Self.self,from:data)
+        var v = try JSONDecoder().decode(Self.self,from:data)
+        // 0.1.0 and 0.1.1 stored red at index 8. The rest keep their indexes.
+        if v.values["accent"] == 8 { v.values["accent"] = 3 }
         func valid(_ book:Book) -> Bool {
             !book.id.isEmpty && book.id.utf8.count < 1024 && !book.id.contains("/") && !book.id.contains("?") &&
                 !book.id.contains("#") && (book.cover == nil || book.cover?.scheme == "https")
@@ -75,7 +77,7 @@ struct CloudSnapshot:Codable,Equatable {
     #if !SYNC_TESTS
     @MainActor static func capture(_ uid:Int,origin:String,base:Self?) -> Self {
         let d = UserDefaults.standard
-        var values = ["accent":8,"theme":0,"searchColumns":3,"chapterStyle":0,"reader.mode":0,"library.sort":0,"library.filter":0]
+        var values = ["accent":3,"theme":0,"searchColumns":3,"chapterStyle":0,"reader.mode":0,"library.sort":0,"library.filter":0]
         for k in limits.keys where !readerKeys.contains(k) && d.object(forKey:k) != nil { values[k] = d.integer(forKey:k) }
         for k in switches where !readerKeys.contains(k) { values[k] = d.bool(forKey:k) ? 1 : 0 }
         let history = Visit.list(uid)
@@ -211,6 +213,15 @@ extension Notification.Name {
         let recent = Visit(book:book,edition:edition,page:8,date:Date(timeIntervalSince1970:200))
         let original = CloudSnapshot(owner:uid,values:["theme":0,"accent":8],history:[past],
              places:[book.id:Spot(7,2)],pins:["a","b"],watches:[],stats:stats)
+        let legacy = try CloudSnapshot.decode(JSONEncoder().encode(original),owner:uid,origin:device)
+        precondition(legacy.values["accent"] == 3)
+        precondition(!CloudSnapshot.legal("accent",8))
+        for index in 0...7 {
+            var sample = original
+            sample.values["accent"] = index
+            let unchanged = try CloudSnapshot.decode(JSONEncoder().encode(sample),owner:uid,origin:device)
+            precondition(unchanged.values["accent"] == index)
+        }
         var a = original,b = original
         a.pins.remove("a")
         a.values["theme"] = 1

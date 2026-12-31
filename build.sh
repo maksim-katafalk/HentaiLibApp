@@ -8,7 +8,6 @@ xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-libra
 build/RouteChecks
 xcrun --sdk macosx swiftc -parse-as-library -DCONNECTIVITY_TESTS Connectivity.swift -o build/ConnectivityChecks
 xcrun --sdk macosx swiftc -parse-as-library -DGOOGLE_CLIENT_TESTS GoogleClient.swift -o build/GoogleClientChecks
-build/GoogleClientChecks
 build/ConnectivityChecks
 # Test the production data types without pulling iOS views into the macOS binary.
 {
@@ -103,7 +102,7 @@ cat > "$app/Info.plist" <<EOF
 <key>CFBundleName</key><string>HentaiLib</string>
 <key>CFBundleIdentifier</key><string>io.github.maksim-katafalk.HentaiLibApp</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.1</string>
+<key>CFBundleShortVersionString</key><string>0.1.2</string>
 <key>CFBundleVersion</key><string>${GITHUB_RUN_NUMBER:-1}.${GITHUB_RUN_ATTEMPT:-1}</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
@@ -143,13 +142,15 @@ EOF
 # Optionally bundle the project's public iOS OAuth client ID and its callback scheme.
 # Existing installs without a configured client can still use the separate setup screen.
 python3 - "$app/Info.plist" <<'PYPLIST'
-import os, pathlib, plistlib, re, sys
+import os, pathlib, plistlib, re, subprocess, sys
 p = pathlib.Path(sys.argv[1])
 config = pathlib.Path('GoogleClientID.txt')
 client = (os.environ.get('GOOGLE_IOS_CLIENT_ID') or (config.read_text() if config.exists() else '')).strip()
 if client:
     if len(client) > 256 or not re.fullmatch(r'[0-9]+-[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com', client):
         raise SystemExit('Invalid public iOS OAuth client ID')
+subprocess.run(['build/GoogleClientChecks', client], check=True)
+if client:
     with p.open('rb') as f: content = plistlib.load(f)
     content['GIDClientID'] = client
     content['CFBundleURLTypes'].append({'CFBundleURLSchemes': ['.'.join(reversed(client.split('.')))]})
@@ -166,7 +167,7 @@ cat > build/Progress.plist <<EOF
 <key>CFBundleName</key><string>HentaiLibProgress</string>
 <key>CFBundleIdentifier</key><string>io.github.maksim-katafalk.HentaiLibApp.Progress</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>0.1.1</string>
+<key>CFBundleShortVersionString</key><string>0.1.2</string>
 <key>CFBundleVersion</key><string>${GITHUB_RUN_NUMBER:-1}.${GITHUB_RUN_ATTEMPT:-1}</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
 <key>MinimumOSVersion</key><string>18.0</string>

@@ -38,7 +38,13 @@ private struct NavigationFixture:View {
         .environment(\.appOLED,step <= 1)
         .preferredColorScheme(step == 3 ? .light : .dark)
         .task {
-            precondition(Accent.names[Accent.standard] == "Красный")
+            precondition(Accent.standard == 3 && Accent.colors.count == 8)
+            precondition(Accent.names[Accent.standard] == "Красный" && !Accent.names.contains("Оранжевый"))
+            let picker = UIHostingController(rootView:AccentPickerRow(selection:.constant(3)))
+            for width:CGFloat in [240,280,320,380,768] {
+                let size = picker.sizeThatFits(in:CGSize(width:width,height:200))
+                precondition(size.width <= width + 1 && size.height <= 45)
+            }
             for mode in [UIUserInterfaceStyle.light, .dark] {
                 let traits = UITraitCollection(userInterfaceStyle:mode)
                 var swatches = Set<[Int]>()
@@ -52,7 +58,7 @@ private struct NavigationFixture:View {
                         precondition(UIColor(color).resolvedColor(with:traits).cgColor.alpha > 0)
                     }
                 }
-                for index in [-1,Int.max] {
+                for index in [-1,8,Int.max] {
                     precondition(UIColor(Accent.color(index)).resolvedColor(with:traits).cgColor.alpha > 0)
                 }
             }
