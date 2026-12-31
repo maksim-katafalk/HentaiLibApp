@@ -617,11 +617,15 @@ extension Service {
             try Task.checkCancellation()
             guard owner == initialOwner,privateMode == Privacy.isOn else { throw CancellationError() }
             if choice.underReview { EventLog.shared.write(.reader,"Перевод на модерации",code:404) }
+            if !choice.underReview && choice.restricted == true { throw ChapterUnavailable.restricted }
             throw ChapterUnavailable.reason(pending:choice.underReview,privateMode:privateMode,member:member,hasLogin:hasLogin)
         }
-        guard let d = answer["data"] as? Object, number(d["id"]) == choice.id,
-              (d["restricted_view"] as? Object)?["is_open"] as? Bool != false,
-              let pages = d["pages"] as? [Object], !pages.isEmpty else { throw Problem("Глава недоступна. Проверьте её на HentaiLib.") }
+        guard owner == initialOwner,privateMode == Privacy.isOn else { throw CancellationError() }
+        guard let d = answer["data"] as? Object, number(d["id"]) == choice.id else { throw ChapterUnavailable.missing }
+        if (d["restricted_view"] as? Object)?["is_open"] as? Bool == false { throw ChapterUnavailable.restricted }
+        guard let pages = d["pages"] as? [Object], !pages.isEmpty else {
+            throw choice.underReview ? ChapterUnavailable.pending : ChapterUnavailable.missing
+        }
         let parsed = pages.enumerated().compactMap { Leaf($0.element,index:$0.offset,item:choice.id) }
         guard parsed.count == pages.count else { throw Problem("Неизвестный формат страниц. Попробуйте другой перевод.") }
         return parsed

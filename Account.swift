@@ -551,9 +551,11 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
             guard generation == epoch else { throw CancellationError() }
             return try await request(path,query:query,body:body,auth:true,retry:false,fields:fields,extra:extra,wifiOnly:wifiOnly,profileID:profileID,jpeg:jpeg,deletingBookmark:deletingBookmark)
         }
+        if status == 403 && path.hasSuffix("/chapter") && body == nil { throw ChapterUnavailable.restricted }
         if status == 404 && path.hasSuffix("/chapter") && body == nil {
+            if auth && response.url?.host != base.host { throw ChapterUnavailable.fallback }
             if sent != nil && auth && response.url?.host == base.host {
-                EventLog.shared.write(.reader,"Глава не найдена при входе",failed:true,code:404)
+                EventLog.shared.write(.reader,"Глава не найдена в запросе с авторизацией",failed:true,code:404)
             } else {
                 EventLog.shared.write(.reader,"Глава не найдена без авторизации",failed:true,code:404)
             }

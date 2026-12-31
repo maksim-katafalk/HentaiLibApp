@@ -103,7 +103,7 @@ final class Routes:@unchecked Sendable {
         let ticket = epoch
         var urls = ordered(url)
         // Try the member view first. Only the public chapter can be retried anonymously.
-        if authenticated && (manual == nil || url.path.hasSuffix("/chapter")) {
+        if authenticated {
             urls = [url] + urls.filter{$0 != url}
         }
         for (i,target) in urls.enumerated() {
@@ -207,6 +207,15 @@ final class Routes:@unchecked Sendable {
         defer { UserDefaults.standard.removeObject(forKey:"network.apiHost") }
         calls = 0
         _ = try await routes.get(request) { r in
+            calls += 1
+            precondition(r.url == url && r.value(forHTTPHeaderField:"Authorization") == "Bearer local")
+            return response(r,200,"{\"data\":[]}")
+        }
+        precondition(calls == 1)
+        var guest = request
+        guest.setValue(nil,forHTTPHeaderField:"Authorization")
+        calls = 0
+        _ = try await routes.get(guest) { r in
             calls += 1
             precondition(r.url?.host == "api.imglib.info" && r.value(forHTTPHeaderField:"Authorization") == nil)
             return response(r,503)
