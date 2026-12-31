@@ -25,6 +25,25 @@ enum GenreNames {
     }
 }
 
+enum ChapterUnavailable:LocalizedError,Equatable {
+    case missing, pending, guest, privateMode, restoring
+    var errorDescription:String? {
+        switch self {
+        case .pending:return "HentaiLib ещё проверяет перевод. Попробуйте позже или выберите другой перевод в оглавлении."
+        case .guest:return "Глава недоступна для гостя. Попробуйте войти через LibSocial в карточке тайтла или выбрать другой перевод."
+        case .privateMode:return "В приватном режиме глава запрашивается без аккаунта. HentaiLib не вернул страницы."
+        case .restoring:return "Не удалось подтвердить вход в HentaiLib. Проверьте профиль и повторите попытку."
+        case .missing:return "HentaiLib не нашёл эту главу. Обновите оглавление или выберите другой перевод."
+        }
+    }
+    static func reason(pending:Bool,privateMode:Bool,member:Bool,hasLogin:Bool) -> Self {
+        if pending { return .pending }
+        if privateMode { return .privateMode }
+        if member { return .missing }
+        return hasLogin ? .restoring : .guest
+    }
+}
+
 struct Edition: Equatable,Identifiable, Codable {
     let id: Int
     let order: Int
@@ -35,6 +54,9 @@ struct Edition: Equatable,Identifiable, Codable {
     var caption:String? = nil
     var published:String? = nil
     var inferred:Bool? = nil
+    // Older download manifests have no moderation field.
+    var pendingReview:Bool? = nil
+    var underReview:Bool { pendingReview == true }
     var lineTitle:String {
         guard let caption, !caption.isEmpty else { return title }
         return title + " — " + caption
@@ -90,9 +112,11 @@ struct Edition: Equatable,Identifiable, Codable {
                 let team = teams.compactMap{string($0["name"])}.joined(separator:" · ")
                 let name = string(b["name"]) ?? string(row["name"])
                 let published = string(b["created_at"]) ?? string(row["created_at"])
+                let moderation = (b["moderation"] ?? row["moderation"]) as? [String:Any]
+                let pending = number(moderation?["id"]) == 0 || string(moderation?["label"]) == "На модерации"
                 list.append(Edition(id:id,order:order ?? number(row["index"]) ?? index+1,
                     volume:volume,num:num,branch:number(b["branch_id"]) ?? number(row["branch_id"]),
-                    team:team.isEmpty ? "Перевод #\(id)" : team,caption:name,published:published,inferred:order == nil))
+                    team:team.isEmpty ? "Перевод #\(id)" : team,caption:name,published:published,inferred:order == nil,pendingReview:pending ? true : nil))
             }
         }
         // A team may be omitted on some rows of an otherwise named branch.
@@ -110,6 +134,10 @@ struct Edition: Equatable,Identifiable, Codable {
     static func preferred(_ list:[Edition], matching match:Edition? = nil) -> [Edition] {
         var selected:[Int:Edition] = [:]
         for e in list {
+            if let current = selected[e.order],current.underReview != e.underReview {
+                if !e.underReview { selected[e.order] = e }
+                continue
+            }
             if selected[e.order] == nil || (match != nil && (match?.id == e.id ||
               (match?.branch != nil ? match?.branch == e.branch : match?.team == e.team))) { selected[e.order] = e }
         }
@@ -118,7 +146,9 @@ struct Edition: Equatable,Identifiable, Codable {
     func neighbor(_ delta:Int, in list:[Edition]) -> Edition? {
         let next = delta > 0 ? list.first(where:{$0.order > order}) : list.last(where:{$0.order < order})
         guard let next else { return nil }
-        return list.first(where:{$0.order == next.order && $0.branch == branch && (branch != nil || $0.team == team)}) ?? next
+        let same = list.first(where:{$0.order == next.order && $0.branch == branch && (branch != nil || $0.team == team)}) ?? next
+        if same.underReview,let available = list.first(where:{$0.order == next.order && !$0.underReview}) { return available }
+        return same
     }
 }
 
@@ -162,7 +192,11 @@ struct TranslationGroup:Identifiable {
         for row in entries {
             let team = row.translatorID
             let priority = team == preferred ? 0 : (rank[team] ?? Int.max)
-            if let current = best[row.order], current.priority <= priority { continue }
+            if let current = best[row.order] {
+                if current.entry.underReview != row.underReview {
+                    if row.underReview { continue }
+                } else if current.priority <= priority { continue }
+            }
             best[row.order] = (priority,row)
         }
         return best.keys.sorted().compactMap { best[$0]?.entry }
@@ -253,6 +287,20 @@ enum ReaderEdges {
                                ["number":"10","volume":"1","item_number":12,"branches":[["id":127]]]])
         let named = Edition.parse([["number":"1","branches":[["id":17,"branch_id":5,"teams":[["name":"Team"]]]]],["number":"2","branches":[["id":18,"branch_id":5]]]])
         precondition(named.count == 2 && named[1].team == "Team" && TranslationGroup.groups(named).count == 1)
+        let pendingRows = Edition.parse([["number":"1","volume":"1","item_number":1,
+            "branches":[["id":17,"branch_id":NSNull(),"moderation":["id":0,"label":"На модерации"] as [String:Any],
+                         "teams":[["name":"A"]]],["id":18,"branch_id":42,"teams":[["name":"B"]]]] as [[String:Any]]]])
+        precondition(pendingRows.count == 2 && pendingRows[0].underReview && !pendingRows[1].underReview)
+        precondition(pendingRows[0].query == ["volume":"1","number":"1"])
+        let automatic = TranslationGroup.automatic(pendingRows,groups:TranslationGroup.groups(pendingRows),preferred:"team.a")
+        precondition(automatic.map(\.id) == [18])
+        precondition(Edition.preferred(pendingRows,matching:pendingRows[0]).first?.id == 18)
+        precondition(TranslationGroup.automatic([pendingRows[0]],groups:[],preferred:nil).count == 1)
+        precondition(ChapterUnavailable.reason(pending:true,privateMode:false,member:true,hasLogin:true) == .pending)
+        precondition(ChapterUnavailable.reason(pending:false,privateMode:true,member:true,hasLogin:true) == .privateMode)
+        precondition(ChapterUnavailable.reason(pending:false,privateMode:false,member:false,hasLogin:false) == .guest)
+        precondition(ChapterUnavailable.reason(pending:false,privateMode:false,member:true,hasLogin:true) == .missing)
+        print("Moderation, alternate translation and chapter status checks passed")
         let groups = TranslationGroup.groups(v)
         precondition(groups.count == 3 && groups[0].count == 2)
         precondition(TranslationGroup.selection(v,groups:groups,chosen:[],resume:[]) == [groups[0].id])

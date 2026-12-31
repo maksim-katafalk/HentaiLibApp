@@ -171,7 +171,7 @@ struct Contents:View {
         else { useDownloads() }
         defer { if ticket == loadID && !Task.isCancelled { loading = false } }
         do {
-            if version != 0 || entry?.revision != revision || (entry?.date.timeIntervalSinceNow ?? -120) < -90 {
+            if version != 0 || entry?.rows.contains(where: { $0.underReview }) == true || entry?.revision != revision || (entry?.date.timeIntervalSinceNow ?? -120) < -90 {
                 let response = try await api.request("/manga/\(book.id)/chapters",auth:id != nil && !incognito)
                 guard !Task.isCancelled,ticket == loadID else { return }
                 guard let raw = Edition.unpack(response["data"]) else { throw Problem("Неизвестный формат оглавления.") }
@@ -297,6 +297,10 @@ struct Contents:View {
                         .frame(maxWidth:.infinity,minHeight:46)
                         .foregroundStyle(Accent.ink(accent)).background(Accent.fill(accent),in:RoundedRectangle(cornerRadius:14,style:.continuous))
                 }.buttonStyle(.plain)
+                if !localOnly && e.underReview {
+                    Label("Перевод на модерации. Страницы могут быть временно недоступны.",systemImage:"clock")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if localOnly {
                 if loading { ProgressView("Получаем полное оглавление…").font(.footnote) }
@@ -394,6 +398,9 @@ struct Contents:View {
                         Text(e.lineTitle).font(compact ? .subheadline : .headline)
                             .foregroundStyle(color).lineLimit(compact ? 1 : 2)
                         Text(e.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if !localOnly && e.underReview {
+                            Label("На модерации",systemImage:"clock").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength:0)
                     if last { Image(systemName:"bookmark.fill").font(.caption).foregroundStyle(.tint) }
@@ -585,6 +592,7 @@ struct Reader:View {
     @State private var loading = false
     @State private var adding = false
     @State private var problem:String?
+    @State private var unavailable:ChapterUnavailable?
     @State private var fetch:Task<Void,Never>?
     @State private var owner = 0
     @State private var offlineBaseline:Mark?
@@ -707,6 +715,7 @@ struct Reader:View {
         ready = false
         draft = nil
         problem = nil
+        unavailable = nil
         let position = from ?? Spot(choice.id,1)
         spot = position
         loading = true
@@ -731,6 +740,7 @@ struct Reader:View {
                 stream.chapters = [chunk]
             } catch {
                 if Task.isCancelled { return }
+                unavailable = error as? ChapterUnavailable
                 EventLog.shared.write(.reader,"Не удалось открыть главу",error:error)
                 problem = api.explain(error)
             }
@@ -911,9 +921,17 @@ struct Reader:View {
             if loading || checkingFirst { ProgressView().padding(20).appPanel(.regularMaterial,in:Capsule()) }
             if leaves.isEmpty && !loading, let e = edition {
                 VStack(spacing:18) {
+                    if let unavailable {
+                        Image(systemName:unavailable == .pending ? "clock" : "book.closed").font(.largeTitle)
+                        Text(unavailable == .pending ? "Глава на модерации" : "Глава недоступна").font(.headline)
+                    }
                     Text(problem ?? "Нет страниц").multilineTextAlignment(.center)
-                    Button("Повторить") { open(e,spot.item == e.id ? spot : nil) }
-                }.padding()
+                    Button(unavailable == nil ? "Повторить" : "Проверить ещё раз") { open(e,spot.item == e.id ? spot : nil) }
+                        .buttonStyle(.bordered)
+                    if unavailable != nil {
+                        Button("К оглавлению") { dismiss() }
+                    }
+                }.padding(24).frame(maxWidth:380).appPanel(.regularMaterial,in:RoundedRectangle(cornerRadius:20)).padding()
             }
             if bars || leaves.isEmpty { controls.zIndex(2) }
         }

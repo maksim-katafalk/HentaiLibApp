@@ -551,6 +551,14 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
             guard generation == epoch else { throw CancellationError() }
             return try await request(path,query:query,body:body,auth:true,retry:false,fields:fields,extra:extra,wifiOnly:wifiOnly,profileID:profileID,jpeg:jpeg,deletingBookmark:deletingBookmark)
         }
+        if status == 404 && path.hasSuffix("/chapter") && body == nil {
+            if sent != nil && auth && response.url?.host == base.host {
+                EventLog.shared.write(.reader,"Глава не найдена при входе",failed:true,code:404)
+            } else {
+                EventLog.shared.write(.reader,"Глава не найдена без авторизации",failed:true,code:404)
+            }
+            throw ChapterUnavailable.missing
+        }
         if let message = ConnectionNotice.http(status) {
             EventLog.shared.write(area,"Ошибка HTTP",failed:true,code:status)
             throw Problem(message,retryable:status == 429 || (500...599).contains(status))
@@ -567,6 +575,12 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
         if discussion && body != nil && bytes.isEmpty { return [:] }
         guard let result = (try? JSONSerialization.jsonObject(with:bytes)) as? Object else { EventLog.shared.write(area,"Неизвестный формат ответа",failed:true); throw Problem("\(stage) · неожиданный ответ. Проверьте данные на сайте.") }
         return result
+    }
+    func waitForReaderProfile() async throws {
+        if !Privacy.isOn,user == nil,hasLogin,restoring,let task = profileJob {
+            await task.value
+            try Task.checkCancellation()
+        }
     }
     func restore() async throws {
         guard session != nil else { return }

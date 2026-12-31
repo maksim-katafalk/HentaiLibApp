@@ -374,6 +374,7 @@ struct QuickDownloads:View {
                                 VStack(alignment:.leading,spacing:3) {
                                     Text(e.lineTitle).lineLimit(2).foregroundStyle(.primary)
                                     Text(e.team).font(.caption).foregroundStyle(.secondary)
+                                    if e.underReview { Label("На модерации",systemImage:"clock").font(.caption).foregroundStyle(.secondary) }
                                 }.multilineTextAlignment(.leading)
                                 Spacer(minLength:0)
                             }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
