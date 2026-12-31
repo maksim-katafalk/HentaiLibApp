@@ -142,6 +142,12 @@ private final class LeafView:UIImageView {
                 self.finish(ready)
             } catch {
                 guard !Task.isCancelled,let self,self.revision == ticket else { return }
+                if let failure = error as? PageHTTPFailure {
+                    let label:StaticString = failure.server == Leaf.servers[1] ? "Страница · сервер 2 · HTTP" : "Страница · сервер 1 · HTTP"
+                    EventLog.shared.write(.reader,label,failed:true,code:failure.status)
+                    self.failed("Ошибка HTTP "+String(failure.status))
+                    return
+                }
                 EventLog.shared.write(.reader,"Не удалось показать страницу",error:error)
                 let message = (error as? URLError)?.code == .notConnectedToInternet ? "Нет сети" :
                     (source.isFileURL ? "Ошибка файла" : "Страница недоступна")

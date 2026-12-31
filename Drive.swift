@@ -39,6 +39,15 @@ import Security
         let (data,response) = try await http.data(for:request)
         try Task.checkCancellation()
         guard !Privacy.isOn else { throw CancellationError() }
+        if let result = try? JSONSerialization.jsonObject(with:data) as? Object,
+           let error = result["error"] as? String {
+            switch error {
+            case "invalid_grant": throw Problem("Сессия Google истекла. Нажмите «Повторить вход».")
+            case "invalid_client","unauthorized_client","redirect_uri_mismatch":
+                throw Problem("Google отклонил настройки входа. Проверьте Client ID для этого приложения.")
+            default: break
+            }
+        }
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let value = try? JSONSerialization.jsonObject(with:data) as? Object,
               let access = value["access_token"] as? String else {
@@ -56,6 +65,10 @@ import Security
         } else if fields["grant_type"] == "authorization_code" { throw Problem("Google не выдал длительный доступ. Повторите вход.") }
         cache = (account,access,Date().addingTimeInterval((value["expires_in"] as? Double ?? 3600) - 90))
         return access
+    }
+    func renew(_ client:String,account:String) async throws -> String {
+        if cache?.account == account { cache = nil }
+        return try await access(client,account:account)
     }
     func connected(_ account:String) -> Bool { stored(account) != nil }
     func access(_ client:String,account:String) async throws -> String {
@@ -97,13 +110,17 @@ import Security
 }
 
 @MainActor final class DriveFiles {
-    private let access:String
+    private var access:String
+    private var renew:(() async throws -> String)?
     private let http = URLSession(configuration:.ephemeral,delegate:RedirectGuard(),delegateQueue:nil)
     private var ids:[String:String] = [:]
     private var responseTag:String?
-    init(_ access:String) { self.access = access }
+    init(_ access:String,renew:(() async throws -> String)? = nil) {
+        self.access = access
+        self.renew = renew
+    }
     deinit { http.finishTasksAndInvalidate() }
-    private func send(_ url:URL,method:String = "GET",type:String = "application/json",body:Data? = nil,matching:String? = nil) async throws -> Data {
+    private func send(_ url:URL,method:String = "GET",type:String = "application/json",body:Data? = nil,matching:String? = nil,retried:Bool = false) async throws -> Data {
         try Task.checkCancellation()
         guard !Privacy.isOn else { throw CancellationError() }
         var request = URLRequest(url:url,timeoutInterval:35)
@@ -117,6 +134,13 @@ import Security
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         responseTag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField:"ETag")
         if status == 412 { throw CloudConflict() }
+        if GoogleClient.shouldRefresh(status:status,method:method,alreadyRetried:retried), let refresh = renew {
+            renew = nil
+            try Task.checkCancellation()
+            guard !Privacy.isOn else { throw CancellationError() }
+            access = try await refresh()
+            return try await send(url,method:method,type:type,body:body,matching:matching,retried:true)
+        }
         if status == 401 { throw Problem("Требуется повторный вход в Google.") }
         if status == 403 { throw Problem("Google Drive отказал в доступе. Проверьте, включён ли Drive API.") }
         guard (200...299).contains(status) else { throw Problem("Ошибка Google Drive (HTTP \(status)).") }

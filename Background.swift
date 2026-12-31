@@ -501,12 +501,14 @@ final class Transfer:NSObject,URLSessionDownloadDelegate,URLSessionDataDelegate 
     }
     // Keep attempted hosts in iOS's task description across process relaunches.
     private func submit(_ source:URL,tag:String,attempted:Set<String>,direct:Bool) -> Bool {
-        guard let target = Routes.shared.ordered(source).first(where:{!attempted.contains($0.host ?? "")}),
+        guard let resolved = Leaf.location(source.absoluteString),
+              let target = Routes.shared.ordered(resolved).first(where:{!attempted.contains($0.host ?? "")}),
               let host = target.host, Leaf.location(target.absoluteString) != nil else { return false }
         var r = URLRequest(url:target)
         r.allowsCellularAccess = !DownloadPolicy.wifiOnly
         r.httpShouldHandleCookies = false
         r.setValue("https://hentailib.me/",forHTTPHeaderField:"Referer")
+        r.setValue("image/*",forHTTPHeaderField:"Accept")
         let task:URLSessionTask = direct ? Transfer.shared.directSession.dataTask(with:r)
                                           : Transfer.shared.selected.downloadTask(with:r)
         task.taskDescription = tag + ":" + attempted.union([host]).sorted().joined(separator:",")

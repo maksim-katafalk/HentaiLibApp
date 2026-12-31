@@ -13,7 +13,10 @@ enum GoogleClient {
         validated(Bundle.main.object(forInfoDictionaryKey:"GIDClientID") as? String)
     }
     static func choose(linked:String,custom:String) -> String? {
-        validated(linked) ?? builtIn ?? validated(custom)
+        validated(linked) ?? validated(custom) ?? builtIn
+    }
+    static func shouldRefresh(status:Int, method:String, alreadyRetried:Bool) -> Bool {
+        status == 401 && method == "GET" && !alreadyRetried
     }
 }
 #if GOOGLE_CLIENT_TESTS
@@ -26,6 +29,10 @@ enum GoogleClient {
         precondition(GoogleClient.validated(sample+"/bad") == nil)
         precondition(GoogleClient.choose(linked:"",custom:sample) == sample)
         precondition(GoogleClient.choose(linked:sample,custom:"") == sample)
+        precondition( GoogleClient.shouldRefresh(status:401,method:"GET",alreadyRetried:false))
+        for (code,method,done) in [(401,"PATCH",false),(401,"POST",false),(403,"GET",false),(401,"GET",true)] {
+            precondition(!GoogleClient.shouldRefresh(status:code,method:method,alreadyRetried:done))
+        }
         print("Google client configuration checks passed")
     }
 }

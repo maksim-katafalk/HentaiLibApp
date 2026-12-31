@@ -103,7 +103,7 @@ cat > "$app/Info.plist" <<EOF
 <key>CFBundleName</key><string>HentaiLib</string>
 <key>CFBundleIdentifier</key><string>io.github.maksim-katafalk.HentaiLibApp</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
 <key>CFBundleVersion</key><string>${GITHUB_RUN_NUMBER:-1}.${GITHUB_RUN_ATTEMPT:-1}</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
@@ -166,7 +166,7 @@ cat > build/Progress.plist <<EOF
 <key>CFBundleName</key><string>HentaiLibProgress</string>
 <key>CFBundleIdentifier</key><string>io.github.maksim-katafalk.HentaiLibApp.Progress</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
 <key>CFBundleVersion</key><string>${GITHUB_RUN_NUMBER:-1}.${GITHUB_RUN_ATTEMPT:-1}</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
 <key>MinimumOSVersion</key><string>18.0</string>

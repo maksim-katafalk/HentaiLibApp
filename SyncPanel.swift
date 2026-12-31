@@ -109,7 +109,7 @@ struct SyncPanel:View {
                 } header: {
                     Text("Первое подключение")
                 } footer: {
-                    Text("Для этой сборки нужно один раз настроить вход. После сохранения достаточно нажать «Войти через Google».")
+                    Text("Для собственного клиента укажите его iOS Client ID. Для обычного входа используйте кнопку «Войти через Google».")
                 }
                 Section {
                     AccentValue("Bundle ID",value:bundle).font(.footnote).textSelection(.enabled)
@@ -184,8 +184,11 @@ struct SyncPanel:View {
                     Picker("Где хранить",selection:$folder) {
                         Text("Google Drive").tag(false)
                         Text("Папка").tag(true)
-                    }.actionForeground()
-                    connection
+                    }.actionForeground().disabled(store.busy)
+                    connection.disabled(store.busy || privacy)
+                    if !folder && !connected {
+                        Button("Настроить Client ID",action:openSetup).disabled(store.busy || privacy)
+                    }
                 }
             } footer: {
                 if privacy { Text("Синхронизация приостановлена в приватном режиме.") }
@@ -194,7 +197,7 @@ struct SyncPanel:View {
                 } else if folder {
                     Text("Выберите одну личную папку, например в iCloud Drive, на всех устройствах. Копии содержат историю чтения.")
                 } else {
-                    Text("Войдите на всех устройствах в один аккаунт Google и используйте один профиль HentaiLib. Общими станут история, статистика и настройки, включая фон, отступы, жесты, панели и счётчик читалки.")
+                    Text("Войдите на всех устройствах в один аккаунт Google и используйте один профиль HentaiLib. История, статистика и настройки HentaiLib хранятся отдельно от MangaLib. Скачанные главы остаются на устройстве.")
                 }
             }.disabled(store.busy || privacy)
             Section {

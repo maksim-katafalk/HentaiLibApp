@@ -37,7 +37,7 @@ def check():
         UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False))))
     run("--sdk", "iphonesimulator", "swiftc", "-sdk", run("--sdk", "iphonesimulator", "--show-sdk-path"),
         "-target", platform.machine()+"-apple-ios18.0-simulator", "-parse-as-library", "-DNAVIGATION_TESTS",
-        "OLED.swift", "NavigationChecks.swift", "-o", str(app/app.stem), timeout=80)
+        "OLED.swift", "Island.swift", "NavigationChecks.swift", "-o", str(app/app.stem), timeout=80)
     subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
     try:
         # A cold hosted Mac may report "booted" while the simulator is still

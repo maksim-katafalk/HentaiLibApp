@@ -4,6 +4,11 @@ import Foundation
 import ImageIO
 import CryptoKit
 
+struct PageHTTPFailure:Error {
+    let status:Int
+    let server:String?
+}
+
 // File writes and directory enumeration never occupy the actor that serves
 // visible images. The writer also orders an explicit clear after prior writes.
 private final class PageDisk:@unchecked Sendable {
@@ -121,9 +126,12 @@ actor PageBytes {
             var request = URLRequest(url:url)
             if wifiOnly { request.allowsCellularAccess = false }
             request.setValue("https://hentailib.me/",forHTTPHeaderField:"Referer")
+            request.setValue("image/*",forHTTPHeaderField:"Accept")
             let (bytes,response) = try await Routes.shared.get(request) { try await Artwork.http.data(for:$0) }
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let image = CGImageSourceCreateWithData(bytes as CFData,nil),
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                throw PageHTTPFailure(status:http.statusCode,server:http.url?.host)
+            }
+            guard response is HTTPURLResponse, let image = CGImageSourceCreateWithData(bytes as CFData,nil),
                   CGImageSourceGetCount(image) > 0 else { throw Problem("Нет изображения.") }
             return bytes
         }

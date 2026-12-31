@@ -107,7 +107,10 @@ private struct SyncFolder:Sendable {
         displayedOwner = uid
         status = "Вход в Google…"
         active = Task {
-            defer { busy = false }
+            defer {
+                busy = false
+                if queued { queued = false; run(api) }
+            }
             do {
                 try await GoogleAccess.shared.login(client,account:Self.account(uid,client))
                 guard uid == api.owner,!Privacy.isOn,!Task.isCancelled else { return }
@@ -187,7 +190,10 @@ private struct SyncFolder:Sendable {
         } else {
             guard let client = GoogleClient.validated(defaults.string(forKey:k+"client")) else { throw Problem("Сначала войдите через Google.") }
             let token = try await GoogleAccess.shared.access(client,account:Self.account(uid,client))
-            files = .drive(DriveFiles(token))
+            files = .drive(DriveFiles(token) {
+                try check()
+                return try await GoogleAccess.shared.renew(client,account:Self.account(uid,client))
+            })
         }
         try check()
         let prefix = "HentaiLib-\(uid)-", current = "HentaiLib-\(uid)-current.json"

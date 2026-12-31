@@ -1,43 +1,6 @@
 import SwiftUI
 import Network
 
-enum Accent {
-    static let standard = 8
-    static let colors = LivePalette.colors
-    static let names = ["Белый","Мятный","Голубой","Оранжевый","Розовый","Фиолетовый","Зелёный","Жёлтый","Красный"]
-    static func fill(_ i:Int) -> Color { colors.indices.contains(i) ? colors[i] : colors[standard] }
-    private static let foreground = colors.indices.map(makeColor)
-    static func color(_ index:Int) -> Color {
-        foreground[foreground.indices.contains(index) ? index : standard]
-    }
-    static func ink(_ index:Int) -> Color {
-        let base = UIColor(fill(index))
-        return Color(uiColor:UIColor { traits in
-            var r:CGFloat = 0, g:CGFloat = 0, b:CGFloat = 0, a:CGFloat = 0
-            guard base.resolvedColor(with:traits).getRed(&r,green:&g,blue:&b,alpha:&a) else { return .black }
-            func linear(_ v:CGFloat) -> Double {
-                let x = Double(v)
-                return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055,2.4)
-            }
-            let y = 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
-            return y > 0.179 ? .black : .white
-        })
-    }
-    private static func makeColor(_ i:Int) -> Color {
-        // Preserve the actual swatches and adapt foreground contrast to the surface.
-        if i == 0 { return Color(uiColor:.label) }
-        let base = UIColor(colors[i])
-        return Color(uiColor:UIColor { traits in
-            let original = base.resolvedColor(with:traits)
-            guard traits.userInterfaceStyle == .light else { return original }
-            var h:CGFloat = 0, s:CGFloat = 0, b:CGFloat = 0, a:CGFloat = 0
-            guard original.getHue(&h,saturation:&s,brightness:&b,alpha:&a) else { return original }
-            let brightness:[CGFloat] = [1,0.46,0.58,0.71,0.79,0.72,0.47,0.53]
-            return UIColor(hue:h,saturation:max(0.85,s),brightness:min(b,brightness[i]),alpha:a)
-        })
-    }
-}
-
 @main struct HentaiLibApp:App {
     @UIApplicationDelegateAdaptor(LifeCycle.self) private var lifecycle
     @StateObject private var service = Service.main
@@ -82,6 +45,7 @@ struct Home:View {
         tabRoute.select(target,repeatedSearchResets:false)
     }
     @State private var started = false
+    @SceneStorage("home.selectedTab") private var savedTab = 0
     @State private var tabRoute = SearchTabRoute()
     private var selection:Int { tabRoute.selection }
     private var tabSelection:Binding<Int> {
@@ -129,6 +93,7 @@ struct Home:View {
         tabs.onAppear {
             guard !started else { return }
             started = true
+            if shortcuts.pending == nil && selection == 0 { tabRoute.select(savedTab,repeatedSearchResets:false) }
             EventLog.shared.write(.app,"Запуск приложения")
             api.watchNetwork()
         }
@@ -144,7 +109,8 @@ struct Home:View {
                 if phase == .active { SyncStore.shared.run(api) }
             }
         }
-        .onChange(of:selection) { old,_ in
+        .onChange(of:selection) { old,new in
+            savedTab = new
             if [1,2,3].contains(old) { SyncStore.shared.run(api) }
         }
         .onChange(of:phase) { _,state in

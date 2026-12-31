@@ -44,8 +44,56 @@ import ActivityKit
 import UIKit
 
 enum LivePalette {
-    static let colors:[Color] = [.white,.mint,.cyan,.orange,.pink,.purple,.green,.yellow,.red]
+    // Stable positions are also persisted in local and Drive settings.
+    static let standard = 8
+    static let entries:[(name:String,fill:Color,lightLimit:CGFloat)] = [
+        ("Белый",.white,1), ("Мятный",.mint,0.46), ("Голубой",.cyan,0.58),
+        ("Оранжевый",.orange,0.71), ("Розовый",Color(red:0.98,green:0.28,blue:0.74),0.73),
+        ("Фиолетовый",.purple,0.72), ("Зелёный",.green,0.47), ("Жёлтый",.yellow,0.53),
+        ("Красный",.red,0.77)
+    ]
+    static let colors = entries.map { $0.fill }
 }
+#if !WIDGET
+enum Accent {
+    static let standard = LivePalette.standard
+    static let colors = LivePalette.colors
+    static let names = LivePalette.entries.map { $0.name }
+    static func fill(_ i:Int) -> Color { colors.indices.contains(i) ? colors[i] : colors[standard] }
+    private static let foreground = colors.indices.map(makeColor)
+    static func color(_ index:Int) -> Color {
+        foreground[foreground.indices.contains(index) ? index : standard]
+    }
+    static func ink(_ index:Int) -> Color {
+        let base = UIColor(fill(index))
+        return Color(uiColor:UIColor { traits in
+            var r:CGFloat = 0, g:CGFloat = 0, b:CGFloat = 0, a:CGFloat = 0
+            guard base.resolvedColor(with:traits).getRed(&r,green:&g,blue:&b,alpha:&a) else { return .black }
+            func linear(_ v:CGFloat) -> Double {
+                let x = Double(v)
+                return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055,2.4)
+            }
+            let y = 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
+            return y > 0.179 ? .black : .white
+        })
+    }
+    private static func makeColor(_ i:Int) -> Color {
+        // Preserve the actual swatches and adapt foreground contrast to the surface.
+        if i == 0 { return Color(uiColor:.label) }
+        let base = UIColor(colors[i])
+        return Color(uiColor:UIColor { traits in
+            let original = base.resolvedColor(with:traits)
+            guard traits.userInterfaceStyle == .light else { return original }
+            var h:CGFloat = 0, s:CGFloat = 0, b:CGFloat = 0, a:CGFloat = 0
+            guard original.getHue(&h,saturation:&s,brightness:&b,alpha:&a) else { return original }
+            let brightness = LivePalette.entries[i].lightLimit
+            return UIColor(hue:h,saturation:max(0.85,s),brightness:min(b,brightness),alpha:a)
+        })
+    }
+}
+
+#endif
+#if !NAVIGATION_TESTS
 struct DownloadActivity:ActivityAttributes {
     struct ContentState:Codable,Hashable {
         let job:UUID
@@ -58,7 +106,7 @@ struct DownloadActivity:ActivityAttributes {
         var artwork:IslandBadge { badge ?? IslandBadge(key:icon) }
         var accentIndex:Int? = nil
         var accent:Color {
-            let i = accentIndex ?? 8
+            let i = accentIndex ?? LivePalette.standard
             return LivePalette.colors.indices.contains(i) ? LivePalette.colors[i] : .red
         }
     }
@@ -377,6 +425,8 @@ struct HentaiLibProgress:Widget {
         updateAfter = Date().addingTimeInterval(1)
     }
 }
+
+#endif
 
 #endif
 

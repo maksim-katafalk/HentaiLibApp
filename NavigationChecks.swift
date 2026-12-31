@@ -3,10 +3,6 @@ import SwiftUI
 
 // A standalone simulator fixture. Only the production surface and bar modifiers
 // are linked, so the check never opens an account or makes a network request.
-enum Accent {
-    static let standard = 0
-    static func color(_ index:Int) -> Color { .primary }
-}
 @main struct NavigationChecks:App {
     var body:some Scene { WindowGroup { NavigationFixture() } }
 }
@@ -42,6 +38,25 @@ private struct NavigationFixture:View {
         .environment(\.appOLED,step <= 1)
         .preferredColorScheme(step == 3 ? .light : .dark)
         .task {
+            precondition(Accent.names[Accent.standard] == "Красный")
+            for mode in [UIUserInterfaceStyle.light, .dark] {
+                let traits = UITraitCollection(userInterfaceStyle:mode)
+                var swatches = Set<[Int]>()
+                for index in Accent.colors.indices {
+                    let fill = UIColor(Accent.fill(index)).resolvedColor(with:traits)
+                    var r:CGFloat = 0, g:CGFloat = 0, b:CGFloat = 0, a:CGFloat = 0
+                    precondition(fill.getRed(&r,green:&g,blue:&b,alpha:&a))
+                    let rgb = [r,g,b].map { Int(($0*255).rounded()) }
+                    precondition(swatches.insert(rgb).inserted)
+                    for color in [Accent.ink(index),Accent.color(index)] {
+                        precondition(UIColor(color).resolvedColor(with:traits).cgColor.alpha > 0)
+                    }
+                }
+                for index in [-1,Int.max] {
+                    precondition(UIColor(Accent.color(index)).resolvedColor(with:traits).cgColor.alpha > 0)
+                }
+            }
+            print("Verified accent palette in both themes")
             var results = [String]()
             for i in 0...3 {
                 step = i

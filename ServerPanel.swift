@@ -76,7 +76,7 @@ struct ServerPanel:View {
             switch pool {
             case .api:url = Sample.apiURL
             case .covers:url = results[.api]?.compactMap(\.thumbnail).first ?? CachedLibrary.covers(api).first
-            case .pages:url = page
+            case .pages:url = page.flatMap { Leaf.location($0.absoluteString) }
             }
             guard !Task.isCancelled,!privacy,epoch == Routes.shared.epoch,owner == api.owner else { return }
             guard let url else { continue }

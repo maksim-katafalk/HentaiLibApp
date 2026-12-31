@@ -8,7 +8,7 @@ enum Pool:String,CaseIterable {
         switch self {
         case .api:return ["api.cdnlibs.org","api.imglib.info"]
         case .covers:return ["cover.cdnlibs.org","cover.cdnrulib.link","cover.imglib.info"]
-        case .pages:return ["img3.cdnlibs.org","img3.cdnrulib.link","img2.imglib.info"]
+        case .pages:return Leaf.servers
         }
     }
     static func group(_ u:URL) -> Pool? {
@@ -39,7 +39,7 @@ enum Pool:String,CaseIterable {
         }
     }
     func retry(_ status:Int) -> Bool {
-        status == 408 || (500...599).contains(status) || (self != .api && status == 404)
+        status == 408 || (500...599).contains(status) || (self != .api && status == 404) || (self == .pages && status == 403)
     }
     func valid(_ bytes:Data) -> Bool {
         if self == .api {
@@ -172,7 +172,27 @@ final class Routes:@unchecked Sendable {
             precondition(calls == 1)
         }
         precondition(!Pool.retry(URLError(.cancelled)) && !Pool.retry(URLError(.notConnectedToInternet)))
-        for link in ["https://img3.cdnlibs.org/manga/1?sig=a","http://img3.cdnlibs.org/manga/page","https://other.invalid/manga/a","https://a@cover.cdnlibs.org/uploads/cover/x"] {
+        let fallback = Routes()
+        let source = Leaf.location("/manga/fixture/image.jpg")!
+        let png = try Data(contentsOf:URL(fileURLWithPath:"TestFixture.png"))
+        let fetched = try await fallback.get(URLRequest(url:source)) { r in
+            if r.url?.host == Leaf.servers[0] { return response(r,404) }
+            return (png,response(r,200).1)
+        }
+        precondition(fetched.0 == png && fallback.ordered(source).first?.host == Leaf.servers[1])
+        print("HentaiLib primary and fallback images verified")
+        for code in [403,404,502,429] {
+            let probe = Routes()
+            let page = Leaf.location("/manga/fixture/one.jpg")!
+            var hosts = [String]()
+            _ = try await probe.get(URLRequest(url:page)) { r in
+                hosts.append(r.url!.host!)
+                precondition(r.url?.path == page.path && !r.httpShouldHandleCookies)
+                return response(r,code)
+            }
+            precondition(hosts == (code == 429 ? [Leaf.servers[0]] : Leaf.servers))
+        }
+        for link in ["https://img3h.hentaicdn.org/manga/1?sig=a","http://img3.cdnlibs.org/manga/page","https://other.invalid/manga/a","https://a@cover.cdnlibs.org/uploads/cover/x"] {
             precondition(routes.ordered(URL(string:link)!).count == 1)
         }
         calls = 0

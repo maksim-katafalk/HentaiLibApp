@@ -190,13 +190,22 @@ struct Leaf: Codable {
         ratio = copy.ratio
         self.url = url
     }
+    // /constants imageServers, site_ids [4]. Keep the main and compressed hosts
+    // separate from the MangaLib and SlashLib pools, including on retries.
+    static let servers = ["img2h.hentaicdn.org","img3h.hentaicdn.org"]
     static func location(_ path:String) -> URL? {
         let relative = String(path.drop(while:{$0 == "/"}))
-        let target = relative.hasPrefix("manga/") ? "https://img3.cdnlibs.org/"+relative : path
+        let target = relative.hasPrefix("manga/") ? "https://"+servers[0]+"/"+relative :
+            (path.hasPrefix("//") ? "https:"+path : path)
         guard let u = URL(string:target), u.scheme == "https", u.user == nil, u.password == nil, u.port == nil,
-              ["img3.cdnlibs.org","img2.imglib.info","img3.cdnrulib.link"].contains(u.host ?? ""),
-              u.standardized.path.hasPrefix("/manga/") else { return nil }
-        return u
+              let host = u.host, u.fragment == nil, u.path == u.standardized.path,
+              u.path.hasPrefix("/manga/") else { return nil }
+        if servers.contains(host) { return u }
+        // Unsigned URLs from the 0.1.0 download queue. Never move a signed URL.
+        guard ["img3.cdnlibs.org","img2.imglib.info","img3.cdnrulib.link"].contains(host),
+              u.query == nil, var parts = URLComponents(url:u,resolvingAgainstBaseURL:false) else { return nil }
+        parts.host = servers[0]
+        return parts.url
     }
 }
 
@@ -274,7 +283,11 @@ enum ReaderEdges {
         precondition(v[4].query["branch_id"] == nil && v[4].neighbor(1,in:v) == nil)
         let page:[String:Any] = ["id":1,"slug":1,"chapter_id":123,"url":"//manga/a/b.jpg","width":690,"height":19040]
         let image = Leaf(page,index:0,item:123)
-        precondition(image?.url.absoluteString == "https://img3.cdnlibs.org/manga/a/b.jpg")
+        precondition(image?.url.absoluteString == "https://img2h.hentaicdn.org/manga/a/b.jpg")
+        precondition(Leaf.location("https://img3.cdnlibs.org/manga/a/b.jpg") == image?.url)
+        precondition(Leaf.location("https://img3.cdnlibs.org/manga/a/b.jpg?sig=x") == nil)
+        precondition(Leaf.location("//img3h.hentaicdn.org/manga/a/b.jpg")?.host == Leaf.servers[1])
+        precondition(Leaf.location("https://img2h.hentaicdn.org/manga/../a") == nil)
         precondition((image?.ratio ?? 0) > 27 && Leaf(page,index:0,item:124) == nil)
         precondition(Leaf.location("http://other.example/manga/") == nil)
         let testPages = [image!]
